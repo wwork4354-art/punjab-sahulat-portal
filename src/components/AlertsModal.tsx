@@ -5,7 +5,6 @@ import {
   CheckCheck,
   ExternalLink,
   Globe,
-  KeyRound,
   Loader2,
   X,
 } from 'lucide-react';
@@ -20,7 +19,6 @@ interface AlertsModalProps {
   aiSources: GroundingSource[];
   isAiSearching: boolean;
   onRunAiSearch: () => void;
-  onOpenApiKeyModal: () => void;
   unreadCount: number;
   pushPermission: NotificationPermission | 'unsupported';
   onRequestPushPermission: () => void;
@@ -37,7 +35,6 @@ export function AlertsModal({
   aiSources,
   isAiSearching,
   onRunAiSearch,
-  onOpenApiKeyModal,
   unreadCount,
   pushPermission,
   onRequestPushPermission,
@@ -103,7 +100,7 @@ export function AlertsModal({
           </button>
         </div>
 
-        {/* Live AI Search + Set API Key + Push Opt-In Controls inside Modal */}
+        {/* Live AI Search + Push Opt-In Controls inside Modal */}
         <div className="flex flex-col gap-3 border-b border-stone-200 bg-[#F8FAF9] px-5 py-3.5 sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -122,18 +119,6 @@ export function AlertsModal({
                   ? copy.aiSearch.searchingLabel
                   : copy.aiSearch.buttonLabel}
               </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenApiKeyModal();
-              }}
-              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-800 transition-colors hover:border-[#0B5D3B] hover:text-[#0B5D3B]"
-            >
-              <KeyRound className="h-3.5 w-3.5 text-[#0B5D3B]" aria-hidden="true" />
-              <span>Set API Key</span>
             </button>
 
             {pushPermission !== 'granted' ? (

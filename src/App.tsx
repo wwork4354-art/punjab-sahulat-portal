@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { AdminPolicyModal } from './components/AdminPolicyModal';
 import { AlertsBanner } from './components/AlertsBanner';
 import { AlertsModal } from './components/AlertsModal';
-import { ApiKeyModal } from './components/ApiKeyModal';
 import { HeroSection } from './components/HeroSection';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { SchemeCard } from './components/SchemeCard';
@@ -12,14 +11,7 @@ import { TopBar } from './components/TopBar';
 import { TrustAndSafetySection } from './components/TrustAndSafetySection';
 import { ALERTS as INITIAL_ALERTS, SCHEMES as INITIAL_SCHEMES } from './data/schemes';
 import { UI_COPY } from './data/uiCopy';
-import {
-  fetchLiveGovtAnnouncements,
-  getCuratedFallbackAnnouncements,
-  getEffectiveApiKey,
-  getEnvApiKey,
-  getSavedUserApiKey,
-  saveUserApiKey,
-} from './services/liveAnnouncements';
+import { fetchLiveGovtAnnouncements } from './services/liveAnnouncements';
 import type {
   AlertItem,
   CategoryId,
@@ -74,17 +66,8 @@ export default function App() {
     }
   });
 
-  const [savedUserApiKey, setSavedUserApiKey] = useState<string>(() =>
-    getSavedUserApiKey(),
-  );
-  const envApiKey = getEnvApiKey();
-  const effectiveApiKey = envApiKey || savedUserApiKey;
-
   const [aiAnnouncements, setAiAnnouncements] = useState<AlertItem[]>([]);
   const [aiSources, setAiSources] = useState<GroundingSource[]>([]);
-  const [aiSearchMode, setAiSearchMode] = useState<
-    'live-ai' | 'curated-fallback' | null
-  >(null);
   const [isAiSearching, setIsAiSearching] = useState(false);
   const [aiSearchError, setAiSearchError] = useState<string | null>(null);
   const [lastAiSearchTime, setLastAiSearchTime] = useState<string | null>(null);
@@ -135,7 +118,6 @@ export default function App() {
 
   const [isAlertsModalOpen, setIsAlertsModalOpen] = useState(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
-  const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState(false);
   const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
   const [highlightedSchemeId, setHighlightedSchemeId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -225,39 +207,19 @@ export default function App() {
     }
   };
 
-  const applyCuratedFallback = () => {
-    const fallback = getCuratedFallbackAnnouncements();
-    setAiAnnouncements(fallback.announcements);
-    setAiSources(fallback.sources);
-    setAiSearchMode('curated-fallback');
-    setAiSearchError(null);
-    setLastAiSearchTime(
-      new Date(fallback.searchedAt).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-    );
-    showToast(
-      lang === 'en'
-        ? 'Loaded curated latest Punjab & Pakistan govt updates. Add a Gemini API key for live web search.'
-        : 'Taza curated Punjab & Pakistan updates load ho gayi hain. Live search ke liye API key lagayein.',
-    );
-  };
-
-  const runLiveAiSearchWithKey = async (keyToUse: string) => {
+  const handleRunAiSearch = async () => {
     if (isAiSearching) return;
     setIsAiSearching(true);
     setAiSearchError(null);
 
     try {
-      const result = await fetchLiveGovtAnnouncements(keyToUse);
+      const result = await fetchLiveGovtAnnouncements(lang);
 
       if (result.announcements.length === 0) {
         setAiSearchError(UI_COPY[lang].aiSearch.emptyResult);
       } else {
         setAiAnnouncements(result.announcements);
         setAiSources(result.sources);
-        setAiSearchMode('live-ai');
         setLastAiSearchTime(
           new Date(result.searchedAt).toLocaleTimeString([], {
             hour: '2-digit',
@@ -277,36 +239,10 @@ export default function App() {
       }
     } catch (err) {
       const message =
-        err instanceof Error
-          ? err.message
-          : 'Unable to run Gemini live search in browser.';
+        err instanceof Error ? err.message : 'Unable to reach live search.';
       setAiSearchError(message);
     } finally {
       setIsAiSearching(false);
-    }
-  };
-
-  const handleRunAiSearch = async () => {
-    const activeKey = getEffectiveApiKey();
-    if (!activeKey) {
-      // Graceful fallback to curated updates if no key is provided yet
-      applyCuratedFallback();
-      return;
-    }
-    await runLiveAiSearchWithKey(activeKey);
-  };
-
-  const handleSaveUserKey = (newKey: string, runAfterSave: boolean) => {
-    saveUserApiKey(newKey);
-    setSavedUserApiKey(newKey);
-    if (!newKey) {
-      showToast(
-        lang === 'en' ? 'Saved API key removed.' : 'Mehfooz API key hata di gayi.',
-      );
-      return;
-    }
-    if (runAfterSave) {
-      void runLiveAiSearchWithKey(newKey);
     }
   };
 
@@ -481,14 +417,10 @@ export default function App() {
         alerts={allAlerts}
         aiAnnouncements={aiAnnouncements}
         aiSources={aiSources}
-        aiSearchMode={aiSearchMode}
-        hasApiKey={Boolean(effectiveApiKey)}
         isAiSearching={isAiSearching}
         aiSearchError={aiSearchError}
         lastAiSearchTime={lastAiSearchTime}
         onRunAiSearch={handleRunAiSearch}
-        onUseCuratedFallback={applyCuratedFallback}
-        onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
         pushPermission={pushPermission}
         onRequestPushPermission={handleRequestPushPermission}
         onOpenAllAlerts={() => setIsAlertsModalOpen(true)}
@@ -622,7 +554,6 @@ export default function App() {
         aiSources={aiSources}
         isAiSearching={isAiSearching}
         onRunAiSearch={handleRunAiSearch}
-        onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
         unreadCount={unreadCount}
         pushPermission={pushPermission}
         onRequestPushPermission={handleRequestPushPermission}
@@ -639,16 +570,6 @@ export default function App() {
         onUnlock={() => setIsAdminUnlocked(true)}
         onClose={() => setIsAdminModalOpen(false)}
         onPublish={handlePublishPolicy}
-      />
-
-      <ApiKeyModal
-        isOpen={isApiKeyModalOpen}
-        lang={lang}
-        currentSavedKey={savedUserApiKey}
-        hasEnvKey={Boolean(envApiKey)}
-        onSaveKey={handleSaveUserKey}
-        onUseCuratedFallback={applyCuratedFallback}
-        onClose={() => setIsApiKeyModalOpen(false)}
       />
     </div>
   );
