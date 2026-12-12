@@ -14,8 +14,12 @@ interface UiDictionary {
     searchingLabel: string;
     lastCheckedPrefix: string;
     resultsHeading: string;
+    curatedHeading: string;
+    curatedUpdatedPrefix: string;
     sourcesHeading: string;
+    curatedSourcesHeading: string;
     openOfficialBtn: string;
+    viewCardBtn: string;
     errorPrefix: string;
     retryBtn: string;
     emptyResult: string;
@@ -162,8 +166,12 @@ export const UI_COPY: Record<Language, UiDictionary> = {
       searchingLabel: 'Searching official Pakistan & Punjab updates...',
       lastCheckedPrefix: 'Live Web Search Updated',
       resultsHeading: 'Live AI Search Announcements',
+      curatedHeading: 'Latest Curated Punjab & Pakistan Govt Schemes',
+      curatedUpdatedPrefix: 'Official Directory Refreshed',
       sourcesHeading: 'Verified Web Sources',
+      curatedSourcesHeading: 'Official Government Portals',
       openOfficialBtn: 'Open Official Portal',
+      viewCardBtn: 'View Guide',
       errorPrefix: 'Live search error:',
       retryBtn: 'Retry Search',
       emptyResult: 'No new announcements returned. Try again shortly.',
@@ -336,8 +344,12 @@ export const UI_COPY: Record<Language, UiDictionary> = {
       searchingLabel: 'Pakistan aur Punjab ke taza sarkari elanat talash ho rahe hain...',
       lastCheckedPrefix: 'Live Web Search Update',
       resultsHeading: 'Live AI Search Ke Taza Elanat',
+      curatedHeading: 'Taza Punjab aur Pakistan Sarkari Schemes (Official Guide)',
+      curatedUpdatedPrefix: 'Official Directory Update',
       sourcesHeading: 'Tasdeeq Shuda Web Sources',
+      curatedSourcesHeading: 'Official Sarkari Portals',
       openOfficialBtn: 'Official Portal Kholein',
+      viewCardBtn: 'Guide Dekhein',
       errorPrefix: 'Live search mein masla:',
       retryBtn: 'Dobara Search Karein',
       emptyResult: 'Koi naya elan nahi mila. Thori der baad dobara check karein.',

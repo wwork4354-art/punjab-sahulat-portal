@@ -11,7 +11,10 @@ import { TopBar } from './components/TopBar';
 import { TrustAndSafetySection } from './components/TrustAndSafetySection';
 import { ALERTS as INITIAL_ALERTS, SCHEMES as INITIAL_SCHEMES } from './data/schemes';
 import { UI_COPY } from './data/uiCopy';
-import { fetchLiveGovtAnnouncements } from './services/liveAnnouncements';
+import {
+  fetchLiveGovtAnnouncements,
+  type AnnouncementSearchMode,
+} from './services/liveAnnouncements';
 import type {
   AlertItem,
   CategoryId,
@@ -68,8 +71,8 @@ export default function App() {
 
   const [aiAnnouncements, setAiAnnouncements] = useState<AlertItem[]>([]);
   const [aiSources, setAiSources] = useState<GroundingSource[]>([]);
+  const [aiSearchMode, setAiSearchMode] = useState<AnnouncementSearchMode | null>(null);
   const [isAiSearching, setIsAiSearching] = useState(false);
-  const [aiSearchError, setAiSearchError] = useState<string | null>(null);
   const [lastAiSearchTime, setLastAiSearchTime] = useState<string | null>(null);
 
   const [unreadCount, setUnreadCount] = useState<number>(() => {
@@ -210,37 +213,41 @@ export default function App() {
   const handleRunAiSearch = async () => {
     if (isAiSearching) return;
     setIsAiSearching(true);
-    setAiSearchError(null);
 
     try {
       const result = await fetchLiveGovtAnnouncements(lang);
 
-      if (result.announcements.length === 0) {
-        setAiSearchError(UI_COPY[lang].aiSearch.emptyResult);
-      } else {
-        setAiAnnouncements(result.announcements);
-        setAiSources(result.sources);
-        setLastAiSearchTime(
-          new Date(result.searchedAt).toLocaleTimeString([], {
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
-        );
-        setUnreadCount((prev) => prev + result.announcements.length);
+      setAiAnnouncements(result.announcements);
+      setAiSources(result.sources);
+      setAiSearchMode(result.mode);
+      setLastAiSearchTime(
+        new Date(result.searchedAt).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      );
+      setUnreadCount((prev) => prev + result.announcements.length);
+
+      if (result.mode === 'live-ai') {
         showToast(
           lang === 'en'
             ? `Found ${result.announcements.length} live government updates.`
             : `${result.announcements.length} taza sarkari elanat mil gaye.`,
         );
+      } else {
+        showToast(
+          lang === 'en'
+            ? `Loaded ${result.announcements.length} latest Punjab & Pakistan official schemes.`
+            : `${result.announcements.length} taza Punjab aur Pakistan sarkari schemes dikha di gayi hain.`,
+        );
+      }
+
+      if (result.announcements.length > 0) {
         triggerBrowserNotification(
           result.announcements[0].title[lang],
           result.announcements[0].detail[lang],
         );
       }
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'Unable to reach live search.';
-      setAiSearchError(message);
     } finally {
       setIsAiSearching(false);
     }
@@ -417,8 +424,8 @@ export default function App() {
         alerts={allAlerts}
         aiAnnouncements={aiAnnouncements}
         aiSources={aiSources}
+        aiSearchMode={aiSearchMode}
         isAiSearching={isAiSearching}
-        aiSearchError={aiSearchError}
         lastAiSearchTime={lastAiSearchTime}
         onRunAiSearch={handleRunAiSearch}
         pushPermission={pushPermission}

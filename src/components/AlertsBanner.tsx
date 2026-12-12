@@ -1,4 +1,5 @@
 import {
+  ArrowRight,
   BellRing,
   CheckCircle2,
   ChevronLeft,
@@ -8,9 +9,9 @@ import {
   Loader2,
   Megaphone,
   Plus,
-  RefreshCw,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import type { AnnouncementSearchMode } from '../services/liveAnnouncements';
 import type { AlertItem, GroundingSource, Language } from '../types/scheme';
 import { UI_COPY } from '../data/uiCopy';
 
@@ -20,8 +21,8 @@ interface AlertsBannerProps {
   alerts: AlertItem[];
   aiAnnouncements: AlertItem[];
   aiSources: GroundingSource[];
+  aiSearchMode: AnnouncementSearchMode | null;
   isAiSearching: boolean;
-  aiSearchError: string | null;
   lastAiSearchTime: string | null;
   onRunAiSearch: () => void;
   pushPermission: NotificationPermission | 'unsupported';
@@ -37,8 +38,8 @@ export function AlertsBanner({
   alerts,
   aiAnnouncements,
   aiSources,
+  aiSearchMode,
   isAiSearching,
-  aiSearchError,
   lastAiSearchTime,
   onRunAiSearch,
   pushPermission,
@@ -66,6 +67,8 @@ export function AlertsBanner({
     if (alerts.length === 0) return;
     setActiveIndex((prev) => (prev + 1) % alerts.length);
   };
+
+  const isCuratedMode = aiSearchMode === 'curated-fallback';
 
   return (
     <section
@@ -233,40 +236,25 @@ export function AlertsBanner({
         </div>
       )}
 
-      {/* Live AI Search Error Feedback */}
-      {aiSearchError && (
-        <div
-          role="alert"
-          className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 border-t border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-900 sm:px-6"
-        >
-          <span>
-            <strong>{copy.aiSearch.errorPrefix}</strong> {aiSearchError}
-          </span>
-          <button
-            type="button"
-            onClick={onRunAiSearch}
-            className="inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-lg bg-red-800 px-2.5 font-semibold text-white hover:bg-red-900"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{copy.aiSearch.retryBtn}</span>
-          </button>
-        </div>
-      )}
-
-      {/* Live AI Search Grounded Results Strip */}
+      {/* Grounded / Curated Latest Announcements Strip */}
       {aiAnnouncements.length > 0 && (
         <div className="border-t border-[#0B5D3B]/15 bg-white">
           <div className="mx-auto max-w-6xl px-4 py-4 sm:px-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="font-bold text-[#0B5D3B]">
-                  {copy.aiSearch.resultsHeading}
+                  {isCuratedMode
+                    ? copy.aiSearch.curatedHeading
+                    : copy.aiSearch.resultsHeading}
                 </span>
                 {lastAiSearchTime && (
                   <>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono tabular-nums text-stone-500">
-                      {copy.aiSearch.lastCheckedPrefix}: {lastAiSearchTime}
+                      {isCuratedMode
+                        ? copy.aiSearch.curatedUpdatedPrefix
+                        : copy.aiSearch.lastCheckedPrefix}
+                      : {lastAiSearchTime}
                     </span>
                   </>
                 )}
@@ -281,7 +269,7 @@ export function AlertsBanner({
             </div>
 
             <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-              {aiAnnouncements.slice(0, 3).map((item) => (
+              {aiAnnouncements.slice(0, 5).map((item) => (
                 <article
                   key={item.id}
                   className="flex flex-col justify-between rounded-xl border border-stone-200 bg-[#F8FAF9] p-3.5"
@@ -302,19 +290,32 @@ export function AlertsBanner({
                     </p>
                   </div>
 
-                  {item.externalUrl && (
-                    <a
-                      href={item.externalUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold text-[#0B5D3B] hover:underline"
-                    >
-                      <span>
-                        {copy.aiSearch.openOfficialBtn} ({item.externalDomain})
-                      </span>
-                      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    </a>
-                  )}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    {item.externalUrl && (
+                      <a
+                        href={item.externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold text-[#0B5D3B] hover:underline"
+                      >
+                        <span>
+                          {copy.aiSearch.openOfficialBtn} ({item.externalDomain})
+                        </span>
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      </a>
+                    )}
+
+                    {item.schemeId && (
+                      <button
+                        type="button"
+                        onClick={() => onJumpToScheme(item.schemeId)}
+                        className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 text-xs font-semibold text-stone-700 hover:text-[#0B5D3B] hover:underline"
+                      >
+                        <span>{copy.aiSearch.viewCardBtn}</span>
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
                 </article>
               ))}
             </div>
@@ -322,15 +323,18 @@ export function AlertsBanner({
             {aiSources.length > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-stone-500">
                 <span className="font-semibold text-stone-700">
-                  {copy.aiSearch.sourcesHeading}:
+                  {isCuratedMode
+                    ? copy.aiSearch.curatedSourcesHeading
+                    : copy.aiSearch.sourcesHeading}
+                  :
                 </span>
-                {aiSources.slice(0, 4).map((src, idx) => (
+                {aiSources.slice(0, 5).map((src, idx) => (
                   <a
                     key={idx}
                     href={src.uri}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="max-w-[220px] truncate underline decoration-stone-300 underline-offset-2 hover:text-[#0B5D3B]"
+                    className="max-w-[240px] truncate underline decoration-stone-300 underline-offset-2 hover:text-[#0B5D3B]"
                   >
                     {src.title}
                   </a>
