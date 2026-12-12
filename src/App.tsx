@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AdminPolicyModal } from './components/AdminPolicyModal';
 import { AlertsBanner } from './components/AlertsBanner';
 import { AlertsModal } from './components/AlertsModal';
+import { ApiKeyModal } from './components/ApiKeyModal';
 import { HeroSection } from './components/HeroSection';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { SchemeCard } from './components/SchemeCard';
@@ -11,6 +12,14 @@ import { TopBar } from './components/TopBar';
 import { TrustAndSafetySection } from './components/TrustAndSafetySection';
 import { ALERTS as INITIAL_ALERTS, SCHEMES as INITIAL_SCHEMES } from './data/schemes';
 import { UI_COPY } from './data/uiCopy';
+import {
+  fetchLiveGovtAnnouncements,
+  getCuratedFallbackAnnouncements,
+  getEffectiveApiKey,
+  getEnvApiKey,
+  getSavedUserApiKey,
+  saveUserApiKey,
+} from './services/liveAnnouncements';
 import type {
   AlertItem,
   CategoryId,
@@ -25,26 +34,6 @@ const STORAGE_DOCS_KEY = 'sahulat_portal_docs';
 const STORAGE_CUSTOM_SCHEMES_KEY = 'sahulat_portal_custom_schemes';
 const STORAGE_CUSTOM_ALERTS_KEY = 'sahulat_portal_custom_alerts';
 const STORAGE_UNREAD_KEY = 'sahulat_portal_unread_count';
-
-interface ApiSearchAnnouncement {
-  id: string;
-  titleEn: string;
-  titleUr: string;
-  categoryLabelEn: string;
-  categoryLabelUr: string;
-  dateLabel: string;
-  summaryEn: string;
-  summaryUr: string;
-  officialUrl: string;
-  officialDomain: string;
-}
-
-interface ApiSearchResponse {
-  announcements?: ApiSearchAnnouncement[];
-  sources?: GroundingSource[];
-  searchedAt?: string;
-  error?: string;
-}
 
 function getInitialPushPermission(): NotificationPermission | 'unsupported' {
   if (typeof window === 'undefined' || !('Notification' in window)) {
@@ -85,8 +74,17 @@ export default function App() {
     }
   });
 
+  const [savedUserApiKey, setSavedUserApiKey] = useState<string>(() =>
+    getSavedUserApiKey(),
+  );
+  const envApiKey = getEnvApiKey();
+  const effectiveApiKey = envApiKey || savedUserApiKey;
+
   const [aiAnnouncements, setAiAnnouncements] = useState<AlertItem[]>([]);
   const [aiSources, setAiSources] = useState<GroundingSource[]>([]);
+  const [aiSearchMode, setAiSearchMode] = useState<
+    'live-ai' | 'curated-fallback' | null
+  >(null);
   const [isAiSearching, setIsAiSearching] = useState(false);
   const [aiSearchError, setAiSearchError] = useState<string | null>(null);
   const [lastAiSearchTime, setLastAiSearchTime] = useState<string | null>(null);
@@ -137,6 +135,7 @@ export default function App() {
 
   const [isAlertsModalOpen, setIsAlertsModalOpen] = useState(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
+  const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState(false);
   const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
   const [highlightedSchemeId, setHighlightedSchemeId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -209,7 +208,7 @@ export default function App() {
     setToastMessage(msg);
     window.setTimeout(() => {
       setToastMessage((curr) => (curr === msg ? null : curr));
-    }, 3200);
+    }, 3400);
   };
 
   const triggerBrowserNotification = (title: string, body: string) => {
@@ -226,79 +225,88 @@ export default function App() {
     }
   };
 
-  const handleRunAiSearch = async () => {
+  const applyCuratedFallback = () => {
+    const fallback = getCuratedFallbackAnnouncements();
+    setAiAnnouncements(fallback.announcements);
+    setAiSources(fallback.sources);
+    setAiSearchMode('curated-fallback');
+    setAiSearchError(null);
+    setLastAiSearchTime(
+      new Date(fallback.searchedAt).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    );
+    showToast(
+      lang === 'en'
+        ? 'Loaded curated latest Punjab & Pakistan govt updates. Add a Gemini API key for live web search.'
+        : 'Taza curated Punjab & Pakistan updates load ho gayi hain. Live search ke liye API key lagayein.',
+    );
+  };
+
+  const runLiveAiSearchWithKey = async (keyToUse: string) => {
     if (isAiSearching) return;
     setIsAiSearching(true);
     setAiSearchError(null);
 
     try {
-      const response = await fetch('/api/announcements/search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lang }),
-      });
+      const result = await fetchLiveGovtAnnouncements(keyToUse);
 
-      const data = (await response.json()) as ApiSearchResponse;
-
-      if (!response.ok) {
-        throw new Error(
-          data.error || `Request failed with status ${response.status}`,
-        );
-      }
-
-      const items = data.announcements ?? [];
-      const mappedAlerts: AlertItem[] = items.map((item) => ({
-        id: item.id,
-        isNew: true,
-        isAiGrounded: true,
-        date: {
-          en: item.dateLabel,
-          'ur-roman': item.dateLabel,
-        },
-        categoryLabel: {
-          en: item.categoryLabelEn,
-          'ur-roman': item.categoryLabelUr,
-        },
-        title: {
-          en: item.titleEn,
-          'ur-roman': item.titleUr,
-        },
-        detail: {
-          en: item.summaryEn,
-          'ur-roman': item.summaryUr,
-        },
-        externalUrl: item.officialUrl,
-        externalDomain: item.officialDomain,
-      }));
-
-      if (mappedAlerts.length === 0) {
+      if (result.announcements.length === 0) {
         setAiSearchError(UI_COPY[lang].aiSearch.emptyResult);
       } else {
-        setAiAnnouncements(mappedAlerts);
-        setAiSources(data.sources ?? []);
+        setAiAnnouncements(result.announcements);
+        setAiSources(result.sources);
+        setAiSearchMode('live-ai');
         setLastAiSearchTime(
-          new Date(data.searchedAt || Date.now()).toLocaleTimeString([], {
+          new Date(result.searchedAt).toLocaleTimeString([], {
             hour: '2-digit',
             minute: '2-digit',
           }),
         );
-        setUnreadCount((prev) => prev + mappedAlerts.length);
+        setUnreadCount((prev) => prev + result.announcements.length);
         showToast(
           lang === 'en'
-            ? `Found ${mappedAlerts.length} live government updates.`
-            : `${mappedAlerts.length} taza sarkari elanat mil gaye.`,
+            ? `Found ${result.announcements.length} live government updates.`
+            : `${result.announcements.length} taza sarkari elanat mil gaye.`,
         );
         triggerBrowserNotification(
-          mappedAlerts[0].title[lang],
-          mappedAlerts[0].detail[lang],
+          result.announcements[0].title[lang],
+          result.announcements[0].detail[lang],
         );
       }
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : 'Unable to reach live search.';
+        err instanceof Error
+          ? err.message
+          : 'Unable to run Gemini live search in browser.';
       setAiSearchError(message);
     } finally {
       setIsAiSearching(false);
+    }
+  };
+
+  const handleRunAiSearch = async () => {
+    const activeKey = getEffectiveApiKey();
+    if (!activeKey) {
+      // Graceful fallback to curated updates if no key is provided yet
+      applyCuratedFallback();
+      return;
+    }
+    await runLiveAiSearchWithKey(activeKey);
+  };
+
+  const handleSaveUserKey = (newKey: string, runAfterSave: boolean) => {
+    saveUserApiKey(newKey);
+    setSavedUserApiKey(newKey);
+    if (!newKey) {
+      showToast(
+        lang === 'en' ? 'Saved API key removed.' : 'Mehfooz API key hata di gayi.',
+      );
+      return;
+    }
+    if (runAfterSave) {
+      void runLiveAiSearchWithKey(newKey);
     }
   };
 
@@ -473,10 +481,14 @@ export default function App() {
         alerts={allAlerts}
         aiAnnouncements={aiAnnouncements}
         aiSources={aiSources}
+        aiSearchMode={aiSearchMode}
+        hasApiKey={Boolean(effectiveApiKey)}
         isAiSearching={isAiSearching}
         aiSearchError={aiSearchError}
         lastAiSearchTime={lastAiSearchTime}
         onRunAiSearch={handleRunAiSearch}
+        onUseCuratedFallback={applyCuratedFallback}
+        onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
         pushPermission={pushPermission}
         onRequestPushPermission={handleRequestPushPermission}
         onOpenAllAlerts={() => setIsAlertsModalOpen(true)}
@@ -610,6 +622,7 @@ export default function App() {
         aiSources={aiSources}
         isAiSearching={isAiSearching}
         onRunAiSearch={handleRunAiSearch}
+        onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
         unreadCount={unreadCount}
         pushPermission={pushPermission}
         onRequestPushPermission={handleRequestPushPermission}
@@ -626,6 +639,16 @@ export default function App() {
         onUnlock={() => setIsAdminUnlocked(true)}
         onClose={() => setIsAdminModalOpen(false)}
         onPublish={handlePublishPolicy}
+      />
+
+      <ApiKeyModal
+        isOpen={isApiKeyModalOpen}
+        lang={lang}
+        currentSavedKey={savedUserApiKey}
+        hasEnvKey={Boolean(envApiKey)}
+        onSaveKey={handleSaveUserKey}
+        onUseCuratedFallback={applyCuratedFallback}
+        onClose={() => setIsApiKeyModalOpen(false)}
       />
     </div>
   );

@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ExternalLink,
   Globe,
+  KeyRound,
   Loader2,
   Megaphone,
   Plus,
@@ -20,10 +21,14 @@ interface AlertsBannerProps {
   alerts: AlertItem[];
   aiAnnouncements: AlertItem[];
   aiSources: GroundingSource[];
+  aiSearchMode: 'live-ai' | 'curated-fallback' | null;
+  hasApiKey: boolean;
   isAiSearching: boolean;
   aiSearchError: string | null;
   lastAiSearchTime: string | null;
   onRunAiSearch: () => void;
+  onUseCuratedFallback: () => void;
+  onOpenApiKeyModal: () => void;
   pushPermission: NotificationPermission | 'unsupported';
   onRequestPushPermission: () => void;
   onOpenAllAlerts: () => void;
@@ -37,10 +42,14 @@ export function AlertsBanner({
   alerts,
   aiAnnouncements,
   aiSources,
+  aiSearchMode,
+  hasApiKey,
   isAiSearching,
   aiSearchError,
   lastAiSearchTime,
   onRunAiSearch,
+  onUseCuratedFallback,
+  onOpenApiKeyModal,
   pushPermission,
   onRequestPushPermission,
   onOpenAllAlerts,
@@ -49,6 +58,7 @@ export function AlertsBanner({
 }: AlertsBannerProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const copy = UI_COPY[lang];
+  const isEn = lang === 'en';
 
   useEffect(() => {
     setActiveIndex(0);
@@ -73,7 +83,7 @@ export function AlertsBanner({
       aria-label={copy.notifications.tickerHeading}
       className="border-b border-stone-200/90 bg-[#EDF5F1]"
     >
-      {/* Top Utility Row: Language Toggle + Live AI Search + Push Opt-In + Post New Policy */}
+      {/* Top Utility Row: Language Toggle + Live AI Search + Set API Key + Push Opt-In + Post New Policy */}
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2.5 border-b border-[#0B5D3B]/10 px-4 py-2.5 sm:px-6">
         <div
           role="group"
@@ -122,6 +132,23 @@ export function AlertsBanner({
               {isAiSearching
                 ? copy.aiSearch.searchingLabel
                 : copy.aiSearch.buttonLabel}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenApiKeyModal}
+            className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-800 transition-colors hover:border-[#0B5D3B] hover:text-[#0B5D3B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B5D3B]"
+          >
+            <KeyRound className="h-3.5 w-3.5 shrink-0 text-[#0B5D3B]" aria-hidden="true" />
+            <span>
+              {hasApiKey
+                ? isEn
+                  ? 'API Key Set'
+                  : 'API Key Mojood'
+                : isEn
+                  ? 'Set API Key'
+                  : 'Set API Key'}
             </span>
           </button>
 
@@ -178,7 +205,7 @@ export function AlertsBanner({
                 <span aria-hidden="true">·</span>
                 <span className="text-stone-600">{currentAlert.date[lang]}</span>
               </div>
-              {currentAlert.externalUrl ? (
+              {currentAlert.externalUrl && !currentAlert.schemeId ? (
                 <a
                   href={currentAlert.externalUrl}
                   target="_blank"
@@ -233,7 +260,7 @@ export function AlertsBanner({
         </div>
       )}
 
-      {/* Live AI Search Error Feedback */}
+      {/* Live AI Search Error Feedback with Fallback & Set API Key */}
       {aiSearchError && (
         <div
           role="alert"
@@ -242,25 +269,46 @@ export function AlertsBanner({
           <span>
             <strong>{copy.aiSearch.errorPrefix}</strong> {aiSearchError}
           </span>
-          <button
-            type="button"
-            onClick={onRunAiSearch}
-            className="inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-lg border border-red-300 bg-white px-2.5 font-semibold text-red-800 hover:bg-red-100"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{copy.aiSearch.retryBtn}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenApiKeyModal}
+              className="inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-lg border border-red-300 bg-white px-2.5 font-semibold text-red-800 hover:bg-red-100"
+            >
+              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{isEn ? 'Set API Key' : 'Set API Key'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onUseCuratedFallback}
+              className="inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-2.5 font-semibold text-stone-800 hover:bg-stone-100"
+            >
+              <span>{isEn ? 'Load Curated Updates' : 'Curated Updates Dekhein'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onRunAiSearch}
+              className="inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-lg bg-red-800 px-2.5 font-semibold text-white hover:bg-red-900"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{copy.aiSearch.retryBtn}</span>
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Live AI Search Grounded Results Strip */}
+      {/* Live AI Search or Curated Updates Strip */}
       {aiAnnouncements.length > 0 && (
         <div className="border-t border-[#0B5D3B]/15 bg-white">
           <div className="mx-auto max-w-6xl px-4 py-4 sm:px-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="font-bold text-[#0B5D3B]">
-                  {copy.aiSearch.resultsHeading}
+                  {aiSearchMode === 'curated-fallback'
+                    ? isEn
+                      ? 'Curated Latest Punjab & Pakistan Govt Updates'
+                      : 'Taza Punjab aur Pakistan Sarkari Updates'
+                    : copy.aiSearch.resultsHeading}
                 </span>
                 {lastAiSearchTime && (
                   <>
@@ -271,17 +319,31 @@ export function AlertsBanner({
                   </>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={onOpenAllAlerts}
-                className="cursor-pointer text-xs font-semibold text-[#0B5D3B] hover:underline"
-              >
-                {copy.notifications.viewAll}
-              </button>
+
+              <div className="flex items-center gap-3">
+                {aiSearchMode === 'curated-fallback' && !hasApiKey && (
+                  <button
+                    type="button"
+                    onClick={onOpenApiKeyModal}
+                    className="cursor-pointer text-xs font-semibold text-[#0B5D3B] underline underline-offset-2"
+                  >
+                    {isEn
+                      ? 'Add free Gemini API key for live web search'
+                      : 'Live search ke liye muft Gemini API key lagayein'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onOpenAllAlerts}
+                  className="cursor-pointer text-xs font-semibold text-[#0B5D3B] hover:underline"
+                >
+                  {copy.notifications.viewAll}
+                </button>
+              </div>
             </div>
 
-            <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-              {aiAnnouncements.slice(0, 3).map((item) => (
+            <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+              {aiAnnouncements.slice(0, 4).map((item) => (
                 <article
                   key={item.id}
                   className="flex flex-col justify-between rounded-xl border border-stone-200 bg-[#F8FAF9] p-3.5"
